@@ -214,6 +214,21 @@ static __attribute__((always_inline)) NSTimeInterval
   return d.val;
 }
 
+/* A small date keeps the exponent in 8 bits, so it holds an interval only
+ * if 2^-144 <= |interval| < 2^112. Zero, smaller magnitudes, larger ones
+ * and infinities are kept in an NSGDate instead.
+ */
+static __attribute__((always_inline)) BOOL
+  fitsSmallDate(NSTimeInterval interval)
+{
+  union DoubleBits db;
+  intptr_t exponent;
+
+  db.val = interval;
+  exponent = (intptr_t)db.exponent - EXPONENT_BIAS;
+  return exponent >= -128 && exponent <= 127;
+}
+
 static __attribute__((always_inline)) BOOL isSmallDate(id obj) {
   // Do a fast check if the object is also a small date.
   // libobjc2 guarantees that the classes are 16-byte (word) aligned.
@@ -225,6 +240,34 @@ static __attribute__((always_inline)) BOOL isSmallDate(id obj) {
 
 // Populated in +[GSSmallDate load]
 static BOOL useSmallDate;
+
+/* The heap class that builds without small dates use, here only for the
+ * intervals a small date can't hold.
+ */
+@interface NSGDate : NSDate
+{
+@public
+  NSTimeInterval _seconds_since_ref;
+}
+@end
+
+@implementation NSGDate
+
+- (id) initWithTimeIntervalSinceReferenceDate: (NSTimeInterval)secs
+{
+  if (nil != (self = [super initWithTimeIntervalSinceReferenceDate: secs]))
+    {
+      _seconds_since_ref = secs;
+    }
+  return self;
+}
+
+- (NSTimeInterval) timeIntervalSinceReferenceDate
+{
+  return _seconds_since_ref;
+}
+
+@end
 
 
 #else
@@ -370,6 +413,11 @@ static BOOL useSmallDate;
     }
   return self;
 #else
+  if (unlikely(!fitsSmallDate(secs)))
+    {
+      return [[NSGDate allocWithZone: NSDefaultMallocZone()]
+        initWithTimeIntervalSinceReferenceDate: secs];
+    }
   return CREATE_SMALL_DATE(secs);
 #endif
 }
@@ -396,6 +444,11 @@ static BOOL useSmallDate;
     }
   return self;
 #else
+  if (unlikely(!fitsSmallDate(secondsSinceRef)))
+    {
+      return [[NSGDate allocWithZone: NSDefaultMallocZone()]
+        initWithTimeIntervalSinceReferenceDate: secondsSinceRef];
+    }
   return CREATE_SMALL_DATE(secondsSinceRef);
 #endif
 }

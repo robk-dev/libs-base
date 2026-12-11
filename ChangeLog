@@ -1,3 +1,12 @@
+2026-12-11 Rob <robk@robk.dev>
+
+	* Source/NSDate.m:
+	* Tests/base/NSDate/range.m:
+	Keep intervals a small date can't hold (zero, magnitudes below 2^-144
+	or from 2^112 up, and infinities) in an NSGDate instead of letting the
+	exponent wrap, which turned the reference date into 2 seconds after it
+	and a DBL_MAX interval into about 1 second after it.
+
 2026-12-09 Richard Frith-Macdonald <rfm@gnu.org>
 
 	* Headers/Foundation/NSURLSession.h:
